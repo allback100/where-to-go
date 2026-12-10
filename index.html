@@ -75,8 +75,49 @@
   .rn-fade { animation: rn-rise 0.26s ease-out both; }
   @media (prefers-reduced-motion: reduce) { .rn-fade { animation: none; } .rn-press { transition: none; } }
   .phone input { border: 0; outline: none; background: transparent; }
+
+  /* ── 바깥 꾸미기: 머리글 + 넓은 화면의 양옆 장식 (앱 화면 안쪽은 그대로) ── */
+  body {
+    background:
+      radial-gradient(60% 40% at 15% 0%, rgba(255, 179, 107, 0.22), transparent 70%),
+      radial-gradient(55% 40% at 90% 8%, rgba(143, 193, 255, 0.30), transparent 70%),
+      radial-gradient(60% 45% at 50% 105%, rgba(180, 167, 255, 0.22), transparent 70%),
+      var(--page);
+    background-attachment: fixed;
+  }
+  .hero { width: 100%; max-width: 420px; margin-inline: auto; display: flex; align-items: center; gap: 10px; }
+  .hero-title { flex: 1; min-width: 0; line-height: 1.15; }
+  .hero-title b { display: block; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); }
+  .hero-title span { font-size: 12px; color: var(--muted); }
+  .hero-icons { display: flex; align-items: center; gap: 2px; flex: none; }
+  .hero-icons img { width: 34px; height: 34px; object-fit: contain; filter: drop-shadow(0 3px 4px var(--shadow)); }
+  .hero-icons img:nth-child(odd) { transform: translateY(1px) rotate(-5deg); }
+  .hero-icons img:nth-child(even) { transform: translateY(-1px) rotate(5deg); }
+  .note { font-size: 12px; }
+  .deco { display: none; }
+  @media (min-width: 900px) {
+    .deco { display: block; position: fixed; z-index: 0; width: var(--w, 150px); height: auto; pointer-events: none;
+            filter: drop-shadow(0 10px 14px var(--shadow)); animation: deco-float 6s ease-in-out infinite; animation-delay: var(--d, 0s); }
+    .note, .hero, .phone { position: relative; z-index: 1; }
+  }
+  @keyframes deco-float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-8px) rotate(var(--r, 0deg)); } }
+  @media (prefers-reduced-motion: reduce) { .deco { animation: none; transform: rotate(var(--r, 0deg)); } }
 </style>
 
+<header class="hero">
+  <div class="hero-title"><b>어디가지</b><span>국내 여행 플래너 · 미리보기</span></div>
+  <div class="hero-icons" aria-hidden="true">
+    <img src="images/pin.webp" alt=""><img src="images/cal.webp" alt=""><img src="images/ferris.webp" alt=""><img src="images/star.webp" alt="">
+  </div>
+</header>
+<div aria-hidden="true">
+  <img class="deco" src="images/namsan.webp" alt="" style="left:4vw;top:9%;--w:170px;--r:-4deg">
+  <img class="deco" src="images/bridge.webp" alt="" style="left:9vw;top:41%;--w:150px;--r:3deg;--d:-2s">
+  <img class="deco" src="images/pagoda.webp" alt="" style="left:3vw;bottom:5%;--w:150px;--r:-2deg;--d:-4s">
+  <img class="deco" src="images/cablecar.webp" alt="" style="right:5vw;top:10%;--w:160px;--r:4deg;--d:-1s">
+  <img class="deco" src="images/jeju.webp" alt="" style="right:10vw;top:43%;--w:140px;--r:-3deg;--d:-3s">
+  <img class="deco" src="images/hanok.webp" alt="" style="right:4vw;bottom:5%;--w:160px;--r:2deg;--d:-5s">
+</div>
 <p class="note"><strong>미리보기</strong> · 눌러서 끝까지 써볼 수 있어요. 색 카드 자리는 실제 앱에서 명소 사진으로 바뀝니다. 운영 시간과 날씨는 미리보기용 예시예요(실제 앱은 실제 예보). 명소를 누르면 상세 창이 열려요.</p>
 <script>
 // 미리보기에서는 바깥 인터넷을 못 쓰므로 날씨 예보만 예시 값으로 돌려준다
