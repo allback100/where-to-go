@@ -1,0 +1,32 @@
+# 축제 목록을 날마다 새로 받아 festivals.json으로 올린다. 앱(어디가지)은 이 파일을 하루 한 번 받는다.
+# 인증키(한국관광공사 TourAPI)는 이 저장소의 Settings → Secrets and variables → Actions 에 TOURAPI_KEY로 넣는다. 없으면 지난 목록을 그대로 둔다.
+name: 축제 목록 새로 받기
+on:
+  schedule:
+    - cron: '17 19 * * *' # 한국 시각 새벽 4시 17분
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/festivals.yml', 'tools/festivals.js']
+concurrency:
+  group: festivals
+permissions:
+  contents: write
+jobs:
+  festivals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: 받기
+        run: node tools/festivals.js festivals.json
+        env:
+          TOURAPI_KEY: ${{ secrets.TOURAPI_KEY }}
+      - name: 바뀌었으면 올리기
+        run: |
+          if git diff --quiet -- festivals.json; then echo '바뀐 것이 없습니다'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "축제 목록 $(node -p 'const f = require("./festivals.json"); `${f.asOf} (${f.festivals.length}개)`')" -- festivals.json
+          git pull --rebase origin main
+          git push origin HEAD:main
