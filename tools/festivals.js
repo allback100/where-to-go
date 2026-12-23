@@ -11,7 +11,7 @@ const fs = require('fs');
 const BASE = 'https://apis.data.go.kr/B551011/KorService2';
 const MONTHS = 6; // 오늘부터 몇 달 뒤까지 받을지 (앱은 석 달 안에 출발하는 여행에 보여 준다)
 const NEAR_KM = 35; // 도시에서 이만큼 안이면 그 도시 축제로 본다
-const TOO_FEW = 3; // 이보다 적게 오면 잘못 온 것으로 보고 지난 목록을 지킨다
+const TOO_FEW = 10; // 전국 행사가 이보다 적게 오면 잘못 온 것으로 보고 지난 목록을 지킨다
 const STALE_DAYS = 7; // 이만큼 새로 받지 못하면 실패로 알린다 (하루 이틀은 조용히 넘어간다)
 
 // 앱 도시의 중심 좌표
@@ -65,8 +65,11 @@ function cityOf(addr, lat, lng) {
   const named = Object.keys(CITY).find((c) => (new RegExp(`^${c}(특별|광역)`).test(addr) || new RegExp(` ${c}(시|군)( |$)`).test(addr)) && km([lat, lng], CITY[c]) < 60);
   return named || nearestCity(lat, lng);
 }
-// 1년 내내 하는 상설 공연·의식·전시(100일 넘게)는 축제로 보지 않는다
-const festOk = (f) => daysBetween(f.from, f.to) < 100;
+// 여행 가서 볼 축제가 아닌 것: 공연 한 편, 전시, 장터, 강연, 대회, 1년 내내 하는 상설 행사(100일 넘게).
+// 앱은 이 목록을 그대로 믿으므로, 여기만 고치면 앱을 업데이트하지 않아도 다음 날 바로잡힌다
+const NOT_TRIP = [/[《〈]|^쿼드|뮤지컬|연극(?!제|예술|축제)|독주회|연주회|리사이틀|영화제/, /전시회|특별전|기획전|문구전|페어(?!리)|박람회|코믹월드|세일(?!링)/, /교육|영재|\bAI\b|컨퍼런스|콘퍼런스|세미나|심포지엄|포럼|학술|총회|공모전|경진대회|체육대회/, /마라톤|\bRUN\b|런$/i];
+const BUT_OK = /(꽃|정원|원예|산림|미식)[^ ]*박람회|국제(음악|산악)?영화제|산골영화제|정동진독립영화제/;
+const festOk = (f) => daysBetween(f.from, f.to) < 100 && (BUT_OK.test(f.name) || !NOT_TRIP.some((re) => re.test(f.name)));
 function toFestival(r) {
   const lat = Number(r.mapy);
   const lng = Number(r.mapx);
@@ -77,14 +80,19 @@ function toFestival(r) {
 // call(기능, 값) → 받은 줄들. 끝나지 않은 축제와 until까지 시작하는 축제를 모두 받는다
 async function collect(call, from, until) {
   const by = new Map();
+  const dropped = new Set();
   let total = 0;
   for (let page = 1; page <= 20; page++) {
     const rows = await call('searchFestival2', { eventStartDate: from.replace(/-/g, ''), eventEndDate: until.replace(/-/g, ''), arrange: 'A', numOfRows: '100', pageNo: String(page) });
     total += rows.length;
-    for (const f of rows.map(toFestival)) if (f && f.to >= from && festOk(f)) by.set(f.id, f);
+    for (const f of rows.map(toFestival)) {
+      if (!f || f.to < from) continue;
+      if (festOk(f)) by.set(f.id, f);
+      else dropped.add(f.name);
+    }
     if (rows.length < 100) break;
   }
-  return { total, list: [...by.values()].sort((a, b) => (a.from + a.name < b.from + b.name ? -1 : 1)) };
+  return { total, list: [...by.values()].sort((a, b) => (a.from + a.name < b.from + b.name ? -1 : 1)), dropped: [...dropped] };
 }
 
 // ───────── GitHub에서 날마다 돌리기 ─────────
@@ -132,7 +140,7 @@ function cleanKey(raw) {
 function readFile(file) {
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (Array.isArray(d.festivals)) return d;
+    if (Array.isArray(d.festivals)) return { ...d, festivals: d.festivals.filter(festOk) };
   } catch (e) {}
   return { asOf: '', until: '', festivals: [] };
 }
@@ -154,10 +162,11 @@ async function refresh({ file, rawKey, doFetch = fetch, pause = (ms) => new Prom
   }
   const from = today(now);
   try {
-    const { total, list } = await collect(caller(key, doFetch, pause), from, addMonths(from, MONTHS));
-    if (list.length < TOO_FEW) throw new ApiError(`축제가 ${list.length}개뿐이라 믿기 어렵습니다`);
+    const { total, list, dropped } = await collect(caller(key, doFetch, pause), from, addMonths(from, MONTHS));
+    if (total < TOO_FEW || !list.length) throw new ApiError(`전국 행사가 ${total}개(앱 도시 둘레 축제 ${list.length}개)뿐이라 믿기 어렵습니다`);
     save({ asOf: from, until: addMonths(from, MONTHS), festivals: list });
     say(`::notice title=축제 목록::${from} 기준 축제 ${list.length}개 (전국 행사 ${total}개 가운데 앱 도시 둘레). 지난 목록은 ${old.festivals.length}개`);
+    say(`축제가 아니라고 보고 뺀 것 ${dropped.length}개: ${dropped.join(' · ')}`);
     return 0;
   } catch (e) {
     const late = !old.asOf || daysBetween(old.asOf, from) > STALE_DAYS;
