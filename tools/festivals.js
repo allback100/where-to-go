@@ -156,9 +156,11 @@ async function refresh({ file, rawKey, doFetch = fetch, pause = (ms) => new Prom
   if (!key) {
     // 열쇠 없이 한 번 불러 본다: 거절하는 답이라도 오면 이곳에서 접속은 된다
     const seen = await doFetch(`${BASE}/searchFestival2`, { signal: AbortSignal.timeout(20000) }).then((r) => `접속됨, 응답 ${r.status}`, why);
-    say(`::warning title=축제 목록::인증키(비밀 값 TOURAPI_KEY)가 없어 지난 목록을 그대로 둡니다. 관광공사 서버: ${seen}`);
+    // 목록이 오래 멈춰 있으면 실패로 끝내 GitHub가 메일로 알리게 한다
+    const late = !old.asOf || daysBetween(old.asOf, today(now)) > STALE_DAYS;
+    say(`::${late ? 'error' : 'warning'} title=축제 목록::인증키(비밀 값 TOURAPI_KEY)가 없어 지난 목록(${old.asOf || '없음'})을 그대로 둡니다. 관광공사 서버: ${seen}`);
     if (old.asOf) save(old);
-    return 0;
+    return late ? 1 : 0;
   }
   const from = today(now);
   try {
